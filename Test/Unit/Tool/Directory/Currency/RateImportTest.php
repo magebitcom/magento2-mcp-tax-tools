@@ -217,7 +217,19 @@ class RateImportTest extends TestCase
 
     public function testKnownServiceArgumentOverridesTheConfiguredOne(): void
     {
-        $tool = $this->toolReturning(['USD' => ['EUR' => 0.91]], []);
+        $service = $this->createMock(ImportInterface::class);
+        $service->method('fetchRates')->willReturn(['USD' => ['EUR' => 0.91]]);
+        $service->method('getMessages')->willReturn([]);
+
+        $factory = $this->createMock(Factory::class);
+        $factory->expects($this->once())->method('create')->with('fixerio')->willReturn($service);
+
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->method('getValue')->willReturn('currencyconverterapi');
+        $importConfig = $this->createMock(Config::class);
+        $importConfig->method('getAvailableServices')->willReturn(['fixerio', 'currencyconverterapi']);
+
+        $tool = new RateImport($factory, $importConfig, $scopeConfig, $this->createMock(CurrencyRateWriter::class));
 
         $decoded = $this->decode($tool, ['service' => 'fixerio', 'save' => false]);
 
