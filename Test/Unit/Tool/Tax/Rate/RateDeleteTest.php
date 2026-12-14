@@ -80,4 +80,11 @@ class RateDeleteTest extends TestCase
             'percent' => 7.25,
         ], $result->getAuditSummary());
     }
+
+    public function testDescriptionStatesThatARateUsedByAnyRuleCannotBeDeleted(): void
+    {
+        $description = $this->tool->getDescription();
+        $this->assertStringContainsString('refuses the delete while any tax rule references', $description);
+        $this->assertStringNotContainsString('loses it', $description);
+    }
 }

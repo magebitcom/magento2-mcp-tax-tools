@@ -18,6 +18,7 @@ use Magebit\Mcp\Model\Tool\Schema\Builder\StringBuilder;
 use Magebit\Mcp\Model\Tool\Schema\Schema;
 use Magebit\Mcp\Model\Tool\ToolResult;
 use Magebit\Mcp\Model\Tool\WriteMode;
+use Magebit\McpTaxTools\Model\RuleLinkIds;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Tax\Api\Data\TaxRuleInterfaceFactory;
 use Magento\Tax\Api\TaxRuleRepositoryInterface;
@@ -36,11 +37,13 @@ class RuleCreate implements ToolInterface, UnderlyingAclAwareInterface
      * @param TaxRuleRepositoryInterface $ruleRepository
      * @param TaxRuleInterfaceFactory $ruleFactory
      * @param RuleFieldApplier $applier
+     * @param RuleLinkIds $linkIds
      */
     public function __construct(
         private readonly TaxRuleRepositoryInterface $ruleRepository,
         private readonly TaxRuleInterfaceFactory $ruleFactory,
-        private readonly RuleFieldApplier $applier
+        private readonly RuleFieldApplier $applier,
+        private readonly RuleLinkIds $linkIds
     ) {
     }
 
@@ -144,9 +147,9 @@ class RuleCreate implements ToolInterface, UnderlyingAclAwareInterface
         $payload = [
             'id' => $saved->getId() !== null ? (int) $saved->getId() : null,
             'code' => (string) $saved->getCode(),
-            'tax_rate_ids' => $saved->getTaxRateIds(),
-            'customer_tax_class_ids' => $saved->getCustomerTaxClassIds(),
-            'product_tax_class_ids' => $saved->getProductTaxClassIds(),
+            'tax_rate_ids' => $this->linkIds->toIntegers($saved->getTaxRateIds()),
+            'customer_tax_class_ids' => $this->linkIds->toIntegers($saved->getCustomerTaxClassIds()),
+            'product_tax_class_ids' => $this->linkIds->toIntegers($saved->getProductTaxClassIds()),
         ];
 
         $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);

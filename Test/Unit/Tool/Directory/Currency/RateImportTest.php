@@ -15,6 +15,7 @@ use Magento\Directory\Model\Currency\Import\Config;
 use Magento\Directory\Model\Currency\Import\Factory;
 use Magento\Directory\Model\Currency\Import\ImportInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Exception\LocalizedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -48,9 +49,12 @@ class RateImportTest extends TestCase
         $scopeConfig = $this->createMock(ScopeConfigInterface::class);
         $scopeConfig->method('getValue')->willReturn('currencyconverterapi');
 
+        $importConfig = $this->createMock(Config::class);
+        $importConfig->method('getAvailableServices')->willReturn(['fixerio', 'currencyconverterapi']);
+
         return new RateImport(
             $factory,
-            $this->createMock(Config::class),
+            $importConfig,
             $scopeConfig,
             $rateWriter
         );
@@ -197,6 +201,26 @@ class RateImportTest extends TestCase
         $decoded = $this->decode($tool);
 
         $this->assertTrue($decoded['partial']);
+        $this->assertFalse($decoded['saved']);
+    }
+
+    public function testUnknownServiceIsRefusedWithTheAvailableServicesListed(): void
+    {
+        $tool = $this->toolReturning(['USD' => ['EUR' => 0.91]], []);
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage(
+            'Unknown currency import service "not_a_service". Available services: fixerio, currencyconverterapi.'
+        );
+        $tool->execute(['service' => 'not_a_service']);
+    }
+
+    public function testKnownServiceArgumentOverridesTheConfiguredOne(): void
+    {
+        $tool = $this->toolReturning(['USD' => ['EUR' => 0.91]], []);
+
+        $decoded = $this->decode($tool, ['service' => 'fixerio', 'save' => false]);
+
         $this->assertFalse($decoded['saved']);
     }
 }
