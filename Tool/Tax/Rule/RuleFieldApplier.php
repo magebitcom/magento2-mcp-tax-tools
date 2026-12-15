@@ -9,7 +9,11 @@ declare(strict_types=1);
 namespace Magebit\McpTaxTools\Tool\Tax\Rule;
 
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Tax\Api\Data\TaxRuleInterface;
+use Magento\Tax\Api\TaxClassManagementInterface;
+use Magento\Tax\Api\TaxClassRepositoryInterface;
+use Magento\Tax\Api\TaxRateRepositoryInterface;
 
 /**
  * Maps tool arguments onto a tax rule. Absent keys are left untouched so
@@ -17,6 +21,16 @@ use Magento\Tax\Api\Data\TaxRuleInterface;
  */
 class RuleFieldApplier
 {
+    /**
+     * @param TaxRateRepositoryInterface $rateRepository
+     * @param TaxClassRepositoryInterface $classRepository
+     */
+    public function __construct(
+        private readonly TaxRateRepositoryInterface $rateRepository,
+        private readonly TaxClassRepositoryInterface $classRepository
+    ) {
+    }
+
     /**
      * @param TaxRuleInterface $rule
      * @param array $arguments
@@ -39,16 +53,24 @@ class RuleFieldApplier
             $rule->setCalculateSubtotal($this->requireBool($arguments['calculate_subtotal'], 'calculate_subtotal'));
         }
         if (array_key_exists('tax_rate_ids', $arguments)) {
-            $rule->setTaxRateIds($this->idList($arguments['tax_rate_ids'], 'tax_rate_ids'));
+            $rule->setTaxRateIds($this->rateIds($arguments['tax_rate_ids']));
         }
         if (array_key_exists('customer_tax_class_ids', $arguments)) {
             $rule->setCustomerTaxClassIds(
-                $this->idList($arguments['customer_tax_class_ids'], 'customer_tax_class_ids')
+                $this->classIds(
+                    $arguments['customer_tax_class_ids'],
+                    'customer_tax_class_ids',
+                    TaxClassManagementInterface::TYPE_CUSTOMER
+                )
             );
         }
         if (array_key_exists('product_tax_class_ids', $arguments)) {
             $rule->setProductTaxClassIds(
-                $this->idList($arguments['product_tax_class_ids'], 'product_tax_class_ids')
+                $this->classIds(
+                    $arguments['product_tax_class_ids'],
+                    'product_tax_class_ids',
+                    TaxClassManagementInterface::TYPE_PRODUCT
+                )
             );
         }
 
@@ -101,8 +123,55 @@ class RuleFieldApplier
     }
 
     /**
+     * @param mixed $value
+     * @return array<int, int>
+     * @throws LocalizedException
+     */
+    private function rateIds(mixed $value): array
+    {
+        $ids = $this->idList($value, 'tax_rate_ids');
+        foreach ($ids as $id) {
+            try {
+                $this->rateRepository->get($id);
+            } catch (NoSuchEntityException) {
+                throw new LocalizedException(__('Tax rate %1 does not exist.', $id));
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param mixed $value
+     * @param string $field
+     * @param string $type
+     * @return array<int, int>
+     * @throws LocalizedException
+     */
+    private function classIds(mixed $value, string $field, string $type): array
+    {
+        $ids = $this->idList($value, $field);
+        $label = strtolower($type);
+        foreach ($ids as $id) {
+            try {
+                $class = $this->classRepository->get($id);
+            } catch (NoSuchEntityException) {
+                $class = null;
+            }
+            if ($class === null || $class->getClassType() !== $type) {
+                throw new LocalizedException(
+                    __('Tax class %1 does not exist (or is not a %2 class).', $id, $label)
+                );
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
      * A rule with an empty link set silently stops applying, so refuse it here
-     * rather than let it save.
+     * rather than let it save. Duplicates are dropped because each one would
+     * write another identical row into tax_calculation.
      *
      * @param mixed $value
      * @param string $field
@@ -126,6 +195,6 @@ class RuleFieldApplier
             }
             $ids[] = (int) $candidate;
         }
-        return $ids;
+        return array_values(array_unique($ids));
     }
 }

@@ -53,7 +53,9 @@ class RateDelete implements ToolInterface, UnderlyingAclAwareInterface
     public function getDescription(): string
     {
         return 'Permanently delete a tax rate by id. This changes what customers are charged as soon as '
-            . 'it completes, and cannot be undone. Any rule referencing this rate loses it.';
+            . 'it completes, and cannot be undone. Magento refuses the delete while any tax rule references '
+            . 'the rate: check linked_rules with tax_rate_get, then remove the rate from those rules '
+            . '(tax_rule_update) or delete them (tax_rule_delete) first.';
     }
 
     /**
